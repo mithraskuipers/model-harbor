@@ -215,13 +215,24 @@ if __name__ == "__main__":
     from werkzeug.serving import make_server
 
     requested_port = int(os.environ.get("MODEL_HARBOR_PORT", "8765"))
-    try:
-        server = make_server("127.0.0.1", requested_port, app, threaded=True)
-    except OSError as exc:
-        # Some Windows installations reserve specific ports (including 8765).
-        # Let the OS choose an available local port when the preferred one fails.
-        print(f"Could not use port {requested_port} ({exc}). Trying an available port instead.")
-        server = make_server("127.0.0.1", 0, app, threaded=True)
+    ports_to_try = list(dict.fromkeys((requested_port, 8766, 8767, 5000, 8000, 8080, 0)))
+    server = None
+    bind_errors = []
+    for candidate_port in ports_to_try:
+        try:
+            server = make_server("127.0.0.1", candidate_port, app, threaded=True)
+            break
+        except OSError as exc:
+            bind_errors.append(f"{candidate_port or 'automatic port'}: {exc}")
+            if candidate_port == requested_port:
+                print(f"Port {requested_port} is unavailable; trying other local ports.")
+    if server is None:
+        details = "\n".join(bind_errors)
+        raise SystemExit(
+            "Model Harbor could not open a local web server on 127.0.0.1. "
+            "Windows or security software may be blocking local server apps. "
+            "Try allowing Python through your security software, then restart.\n" + details
+        )
     port = server.server_port
     url = f"http://127.0.0.1:{port}"
     print(f"Model Harbor is ready at {url} - press Ctrl+C to stop")
