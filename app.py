@@ -6,6 +6,7 @@ import os
 import json
 import errno
 import re
+import socket
 import threading
 import uuid
 import requests
@@ -223,10 +224,17 @@ if __name__ == "__main__":
     bind_errors = []
     for candidate_port in ports_to_try:
         try:
+            # Werkzeug calls sys.exit(1) on bind failure instead of raising OSError,
+            # so probe the port with a plain socket first to get a real, catchable error.
+            probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                probe.bind(("127.0.0.1", candidate_port))
+            finally:
+                probe.close()
             server = make_server("127.0.0.1", candidate_port, app, threaded=True)
             break
-        except OSError as exc:
-            code = getattr(exc, "winerror", None) or exc.errno
+        except (OSError, SystemExit) as exc:
+            code = getattr(exc, "winerror", None) or getattr(exc, "errno", None) or "unknown"
             port_label = str(candidate_port) if candidate_port else "OS-assigned port"
             bind_errors.append(f"port {port_label} (error {code}): {exc}")
             print(f"Port {port_label} unavailable (error {code}), trying next...")
