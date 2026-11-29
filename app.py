@@ -216,10 +216,9 @@ if __name__ == "__main__":
     from werkzeug.serving import make_server
 
     requested_port = int(os.environ.get("MODEL_HARBOR_PORT", "8765"))
-    ports_to_try = list(dict.fromkeys((
-        requested_port, 8766, 8767, 8768, 8769, 8770, 5000, 8000, 8080,
-        8888, 9000, 49152, 0,
-    )))
+    ports_to_try = list(dict.fromkeys(
+        [requested_port] + list(range(8765, 8866)) + [0]
+    ))
     server = None
     bind_errors = []
     for candidate_port in ports_to_try:
@@ -230,8 +229,7 @@ if __name__ == "__main__":
             code = getattr(exc, "winerror", None) or exc.errno
             port_label = str(candidate_port) if candidate_port else "OS-assigned port"
             bind_errors.append(f"port {port_label} (error {code}): {exc}")
-            if candidate_port == requested_port:
-                print(f"Port {requested_port} is unavailable; trying other local ports.")
+            print(f"Port {port_label} unavailable (error {code}), trying next...")
     if server is None:
         details = "\n".join(bind_errors)
         permission_denied = any(
