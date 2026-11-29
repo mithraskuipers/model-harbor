@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import quote
 import os
 import json
+import errno
 import re
 import threading
 import uuid
@@ -215,7 +216,10 @@ if __name__ == "__main__":
     from werkzeug.serving import make_server
 
     requested_port = int(os.environ.get("MODEL_HARBOR_PORT", "8765"))
-    ports_to_try = list(dict.fromkeys((requested_port, 8766, 8767, 5000, 8000, 8080, 0)))
+    ports_to_try = list(dict.fromkeys((
+        requested_port, 8766, 8767, 8768, 8769, 8770, 5000, 8000, 8080,
+        8888, 9000, 49152, 0,
+    )))
     server = None
     bind_errors = []
     for candidate_port in ports_to_try:
@@ -223,23 +227,60 @@ if __name__ == "__main__":
             server = make_server("127.0.0.1", candidate_port, app, threaded=True)
             break
         except OSError as exc:
-            bind_errors.append(f"{candidate_port or 'automatic port'}: {exc}")
+            code = getattr(exc, "winerror", None) or exc.errno
+            port_label = str(candidate_port) if candidate_port else "OS-assigned port"
+            bind_errors.append(f"port {port_label} (error {code}): {exc}")
             if candidate_port == requested_port:
                 print(f"Port {requested_port} is unavailable; trying other local ports.")
     if server is None:
         details = "\n".join(bind_errors)
+        permission_denied = any(
+            "error 10013" in error or "error {}".format(errno.EACCES) in error
+            or "error {}".format(errno.EPERM) in error
+            for error in bind_errors
+        )
+        if permission_denied:
+            reason = (
+                "Windows returned WSAEACCES (10013): it denied Python permission to bind a local port. "
+                "This usually means endpoint security/firewall policy blocks local Python servers, "
+                "or the ports are in a Windows excluded-port range."
+            )
+            steps = (
+                "Fix: allow the Python executable inside this project's .venv\\Scripts\\python.exe "
+                "to listen on localhost in Windows Security or your antivirus; then restart Model Harbor. "
+                "If your organization manages these settings, ask its IT administrator to allow local "
+                "loopback servers. You can also check reserved ports with `netsh int ipv4 show "
+                "excludedportrange protocol=tcp` and set MODEL_HARBOR_PORT to an unreserved port."
+            )
+        else:
+            reason = "Model Harbor could not bind its local web server to any of the tried ports."
+            steps = "Check whether another program or security tool is blocking local TCP listeners."
         raise SystemExit(
-            "Model Harbor could not open a local web server on 127.0.0.1. "
-            "Windows or security software may be blocking local server apps. "
-            "Try allowing Python through your security software, then restart.\n" + details
+            "\nMODEL HARBOR COULD NOT START\n" + reason + "\n" + steps
+            + "\n\nPorts tried on 127.0.0.1:\n" + details
         )
     port = server.server_port
     url = f"http://127.0.0.1:{port}"
     print(f"Model Harbor is ready at {url} - press Ctrl+C to stop")
-    threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    def open_app():
+        try:
+            webbrowser.open(url)
+        except OSError as exc:
+            print(f"Could not open your browser automatically: {exc}\nOpen {url} manually.")
+
+    threading.Timer(0.8, open_app).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 10013 or exc.errno in (errno.EACCES, errno.EPERM):
+            raise SystemExit(
+                "\nMODEL HARBOR LOST LOCAL SOCKET ACCESS\n"
+                "Windows denied Python access to its local listener (WSAEACCES / 10013). "
+                "Allow this project's .venv\\Scripts\\python.exe to listen on localhost in "
+                "Windows Security/antivirus, or ask your IT administrator to allow local loopback servers."
+            ) from None
+        raise
     finally:
         server.server_close()
