@@ -214,8 +214,15 @@ if __name__ == "__main__":
     import webbrowser
     from werkzeug.serving import make_server
 
-    port = int(os.environ.get("MODEL_HARBOR_PORT", "8765"))
-    server = make_server("127.0.0.1", port, app, threaded=True)
+    requested_port = int(os.environ.get("MODEL_HARBOR_PORT", "8765"))
+    try:
+        server = make_server("127.0.0.1", requested_port, app, threaded=True)
+    except OSError as exc:
+        # Some Windows installations reserve specific ports (including 8765).
+        # Let the OS choose an available local port when the preferred one fails.
+        print(f"Could not use port {requested_port} ({exc}). Trying an available port instead.")
+        server = make_server("127.0.0.1", 0, app, threaded=True)
+    port = server.server_port
     url = f"http://127.0.0.1:{port}"
     print(f"Model Harbor is ready at {url} - press Ctrl+C to stop")
     threading.Timer(0.8, lambda: webbrowser.open(url)).start()

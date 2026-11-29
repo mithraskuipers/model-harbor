@@ -9,7 +9,7 @@ A local Python web app focused on finding and downloading large language models 
 
 Python 3 must be installed. On minimal Debian installations, install the `python3-venv` package first. The first launch needs internet access to populate the virtual environment.
 
-The app opens at http://127.0.0.1:8765. By default, models are saved in the project's `models/` folder, organized as `owner/repository/revision/`. The `models/` directory is listed in `.gitignore` so downloaded model files are excluded from Git. Change the save location in the app to use another folder. Stop the app with Ctrl+C.
+The app opens at http://127.0.0.1:8765 when that port is available. If it is blocked or already in use, Model Harbor selects an available local port and prints the address in the terminal. By default, models are saved in the project's `models/` folder, organized as `owner/repository/revision/`. The `models/` directory is listed in `.gitignore` so downloaded model files are excluded from Git. Change the save location in the app to use another folder. Stop the app with Ctrl+C.
 
 ## Use
 
