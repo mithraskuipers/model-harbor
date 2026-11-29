@@ -3,16 +3,37 @@ from flask import Flask, jsonify, request, send_from_directory
 from pathlib import Path
 from urllib.parse import quote
 import os
+import json
 import re
 import threading
 import uuid
 import requests
 
 ROOT = Path(__file__).resolve().parent
+SETTINGS_FILE = ROOT / "settings.json"
 app = Flask(__name__, static_folder=None)
 JOBS = {}
 LOCK = threading.Lock()
 HEADERS = {"User-Agent": "ModelHarbor/1.0"}
+
+
+def read_settings():
+    try:
+        data = SETTINGS_FILE.read_text(encoding="utf-8")
+        settings = json.loads(data)
+        return settings if isinstance(settings, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def saved_token():
+    return str(read_settings().get("hf_token", ""))
+
+
+def write_settings(settings):
+    temporary = SETTINGS_FILE.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(SETTINGS_FILE)
 
 
 def hf_get(url, token):
@@ -72,14 +93,35 @@ def static_file(filename):
 
 @app.get("/api/settings")
 def settings():
-    return jsonify(default_directory=str((ROOT / "models").resolve()))
+    return jsonify(default_directory=str((ROOT / "models").resolve()), has_hf_token=bool(saved_token()))
+
+
+@app.put("/api/settings")
+def save_settings():
+    data = request.get_json(force=True)
+    token = data.get("hf_token", "")
+    if not isinstance(token, str):
+        return jsonify(error="Invalid Hugging Face token."), 400
+    settings = read_settings()
+    if token.strip():
+        settings["hf_token"] = token.strip()
+    else:
+        settings.pop("hf_token", None)
+    try:
+        if settings:
+            write_settings(settings)
+        elif SETTINGS_FILE.exists():
+            SETTINGS_FILE.unlink()
+    except OSError:
+        return jsonify(error="Could not save settings.json. Check that the app folder is writable."), 500
+    return jsonify(has_hf_token=bool(settings.get("hf_token")))
 
 
 @app.get("/api/model")
 def model_info():
     repo = request.args.get("repo", "").strip()
     revision = request.args.get("revision", "main").strip() or "main"
-    token = request.headers.get("X-HF-Token", "")
+    token = request.headers.get("X-HF-Token", "") or saved_token()
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         return jsonify(error="Enter a model repository like Qwen/Qwen3-8B."), 400
     base = "https://huggingface.co/api/models/" + repo
@@ -126,7 +168,7 @@ def start_download():
     with LOCK:
         JOBS[job_id] = job
     thread = threading.Thread(target=download_files,
-                              args=(job_id, repo, revision, data.get("token", ""), Path(directory), files),
+                              args=(job_id, repo, revision, data.get("token", "") or saved_token(), Path(directory), files),
                               daemon=True)
     thread.start()
     return jsonify(job=job)

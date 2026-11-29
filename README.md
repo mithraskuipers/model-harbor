@@ -13,7 +13,7 @@ The app opens at http://127.0.0.1:8765. By default, models are saved in the proj
 
 ## Use
 
-Paste a Hugging Face model URL or `owner/repository`, choose a branch/tag, and filter for GGUF (llama.cpp, LM Studio, Ollama), Safetensors (Transformers/PyTorch), or other files. Compare GGUF quantizations, select files and download. Public repositories work without a token; private or gated repositories need a read-only Hugging Face token. The token is kept in the current browser tab and forwarded by the local app to Hugging Face.
+Paste a Hugging Face model URL or `owner/repository`, choose a branch/tag, and filter for GGUF (llama.cpp, LM Studio, Ollama), Safetensors (Transformers/PyTorch), or other files. Compare GGUF quantizations, select files and download. Public repositories work without a token; private or gated repositories need a read-only Hugging Face token. Add the token from the button in the app; it is saved in the project-local `settings.json` and used by the local app for Hugging Face requests. This file is listed in `.gitignore` and is not committed to Git. Use “Forget saved token” to remove it.
 
 For sharded Transformers checkpoints, the app reads the repository's weight index and offers one complete download set containing the indexed weight shards and common model, processor, and tokenizer files. Selecting an individual weight shard also selects the full indexed set. Large checkpoints can require hundreds of gigabytes of disk space. The app hides loose Safetensors shards in the Recommended view to avoid incomplete downloads.
 
